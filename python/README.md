@@ -61,6 +61,63 @@ agenteval eval --traces traces.json ./scenarios --html report.html
 # or: --format otel | langsmith
 ```
 
+### Replay a synthetic trace without a model
+
+With Python 3.9+ and Node.js 20+ (including npm and npx) on your PATH,
+create a fresh environment in an empty directory:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install agenteval-python
+```
+
+Save this as `record.py`:
+
+```python
+import sys
+
+import agenteval
+
+trace = agenteval.Trace(
+    input={"user_message": "What is the exchange policy?"},
+    final_text="Exchanges are available within 14 days.",
+    tool_calls=[
+        agenteval.ToolCall(name="lookup_policy", input={"topic": sys.argv[1]})
+    ],
+)
+agenteval.write_traces([trace], "traces.json")
+```
+
+Save this as `check.yaml`:
+
+```yaml
+id: exchange-policy
+input:
+  user_message: What is the exchange policy?
+asserts:
+  - kind: tool_called
+    name: lookup_policy
+    args_match: { topic: exchange }
+```
+
+Run both recordings:
+
+```bash
+python record.py exchange
+agenteval eval --traces traces.json check.yaml
+# Expected exit code: 0
+
+python record.py shipping
+agenteval eval --traces traces.json check.yaml
+# Expected exit code: 1
+```
+
+The second recording changes only the tool argument, so the assertion fails
+even though the answer stays the same. If a recording does not match the
+scenario, check that `input.user_message` in the generated JSON exactly matches
+the YAML, including punctuation.
+
 ## License
 
 MIT
